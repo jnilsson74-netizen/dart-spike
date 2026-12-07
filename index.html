@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Dart Spike</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Dart Spike">
+<meta name="theme-color" content="#12161a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+  :root {
+    --bg: #12161a; --panel: #1b2126; --line: #2c343b; --fg: #e8ecef; --muted: #8d99a3;
+    --accent: #e8b04a; --ok: #5cc28a; --bad: #ef6a5a; --hit: #d8453a;
+    --mono: ui-monospace, "SF Mono", Menlo, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.45 var(--sans); }
+  body { padding: env(safe-area-inset-top) max(12px, env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-block: 10px; }
+  h1 { font-size: 18px; margin: 0; letter-spacing: .02em; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--accent); margin: 0 0 8px; }
+  .pill { font: 12px var(--mono); padding: 3px 8px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); }
+  .stage { position: relative; background: #000; border-radius: 8px; overflow: hidden; }
+  video { display: block; width: 100%; height: auto; }
+  #overlay { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+  .status { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 6px; margin-block: 8px; }
+  .stat { background: var(--panel); border-radius: 6px; padding: 6px 8px; }
+  .stat b { display: block; font: 600 16px var(--mono); font-variant-numeric: tabular-nums; }
+  .stat span { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+  #diffview { width: 100%; max-width: 360px; border-radius: 6px; display: block; background: #000; image-rendering: pixelated; }
+  section { background: var(--panel); border-radius: 10px; padding: 12px; margin-top: 10px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  button, select, input[type=text] { font: inherit; color: var(--fg); background: #252d33; border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; }
+  button { cursor: pointer; }
+  button.primary { background: var(--accent); color: #1a1406; border-color: var(--accent); font-weight: 600; }
+  button.on { background: var(--ok); color: #06140c; border-color: var(--ok); font-weight: 600; }
+  button.danger { color: var(--bad); }
+  button:disabled { opacity: .4; }
+  button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  p.hint { color: var(--muted); font-size: 13px; margin: 6px 0; }
+  pre { font: 11px/1.4 var(--mono); background: #0d1013; border-radius: 6px; padding: 8px; overflow-x: auto; max-height: 260px; margin: 8px 0 0; white-space: pre-wrap; word-break: break-word; }
+  label.sl { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; font-size: 13px; color: var(--muted); width: 100%; }
+  label.sl input { grid-column: 1 / -1; width: 100%; }
+  label.sl output { font-family: var(--mono); color: var(--fg); }
+  .locks { display: grid; gap: 6px; }
+  .lockrow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .lockrow > span { font: 12px var(--mono); min-width: 130px; color: var(--muted); }
+  .lockrow button { padding: 6px 10px; font-size: 13px; }
+  #log { max-height: 160px; }
+  .big { font: 600 22px var(--mono); }
+  .ok { color: var(--ok); } .bad { color: var(--bad); }
+  details summary { cursor: pointer; color: var(--muted); font-size: 13px; margin-top: 8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Dart Spike</h1>
+  <span class="pill" id="modePill">–</span>
+</header>
+
+<div class="stage">
+  <video id="video" playsinline muted autoplay></video>
+  <canvas id="overlay"></canvas>
+</div>
+
+<div class="status">
+  <div class="stat"><b id="stState">–</b><span>Läge</span></div>
+  <div class="stat"><b id="stMotion">–</b><span>Rörelse</span></div>
+  <div class="stat"><b id="stChange">–</b><span>Ändr. mot ref</span></div>
+  <div class="stat"><b id="stBright">–</b><span>Ljus</span></div>
+  <div class="stat"><b id="stEvents">0</b><span>Händelser</span></div>
+  <div class="stat"><b id="stShots">0</b><span>Sparade bilder</span></div>
+</div>
+<canvas id="diffview"></canvas>
+<p class="hint">Rött = pixlar som skiljer sig från referensbilden (den senaste stilla bilden).</p>
+
+<section>
+  <h2>1 · Kamera</h2>
+  <div class="row">
+    <select id="cam" aria-label="Kamera"><option value="">Bakre kamera (standard)</option></select>
+    <select id="res" aria-label="Upplösning">
+      <option value="3840x2160">4K</option>
+      <option value="1920x1080" selected>1080p</option>
+      <option value="1280x720">720p</option>
+    </select>
+    <button class="primary" id="btnStart">Starta kamera</button>
+  </div>
+  <p class="hint" id="camInfo">Kameran är inte startad.</p>
+  <details><summary>Vad kameran rapporterar (settings + capabilities)</summary><pre id="caps">–</pre></details>
+</section>
+
+<section>
+  <h2>2 · Lås exponering, fokus, vitbalans</h2>
+  <p class="hint">Knapparna visar de värden Safari säger sig stödja. Tryck på <b>manual</b> eller <b>single-shot</b> för att låsa. Resultatet loggas: ”ok” betyder att kameran faktiskt bytte läge.</p>
+  <div class="locks" id="locks"><p class="hint">Starta kameran först.</p></div>
+  <pre id="log"></pre>
+</section>
+
+<section>
+  <h2>3 · Brustest (30 s)</h2>
+  <p class="hint">Peka kameran mot tavlan utan pilar. De första 15 s: rör dig inte i bild. Sista 15 s: gå förbi framför tavlan 2–3 gånger utan att stanna. Ett bra resultat är 0 händelser.</p>
+  <div class="row">
+    <button class="primary" id="btnNoise">Starta brustest</button>
+    <span class="big" id="noisePhase"></span>
+  </div>
+  <pre id="noiseOut">Inget test kört än.</pre>
+</section>
+
+<section>
+  <h2>4 · Kalibrera tavlan</h2>
+  <p class="hint">Tryck i bilden på dubbelringens <b>yttre kant</b>, mitt i segmentet, i ordningen <b>20 → 6 → 3 → 11</b> (upp, höger, ner, vänster). Sedan ritas tavlan ut över bilden.</p>
+  <div class="row">
+    <button id="btnCalib">Kalibrera (4 tryck)</button>
+    <button id="btnTap" disabled>Testa poäng med tryck</button>
+    <span class="big" id="tapOut"></span>
+  </div>
+  <p class="hint" id="calibInfo"></p>
+</section>
+
+<section>
+  <h2>5 · Fånga kast</h2>
+  <p class="hint">När bilden blivit stilla och skiljer sig från förra stilla bilden sparas en bild i full upplösning. Kasta som vanligt, plocka ut pilarna, kasta igen.</p>
+  <div class="row">
+    <input type="text" id="place" placeholder="Placering, t.ex. hoger-70cm" value="placering-A" aria-label="Placering">
+    <button id="btnAuto">Autofångst: av</button>
+    <button id="btnSnap">Ta bild nu</button>
+  </div>
+  <div class="row" style="margin-top:10px">
+    <label class="sl">Pixeltröskel (gråskala)<output id="oPix">25</output><input type="range" id="sPix" min="8" max="60" value="25"></label>
+    <label class="sl">Händelsetröskel (% av tavlan)<output id="oEvt">0.15</output><input type="range" id="sEvt" min="0.02" max="1" step="0.01" value="0.15"></label>
+    <label class="sl">Stilla så länge (ms)<output id="oSet">600</output><input type="range" id="sSet" min="200" max="2000" step="50" value="600"></label>
+  </div>
+</section>
+
+<section>
+  <h2>6 · Exportera</h2>
+  <div class="row">
+    <button class="primary" id="btnZip">Packa zip</button>
+    <button id="btnShare" disabled>Dela / AirDrop</button>
+    <button id="btnReport">Kopiera rapport</button>
+    <button class="danger" id="btnClear">Radera bilder</button>
+  </div>
+  <p class="hint" id="exportInfo">Rapporten är en kort text du kan klistra in till Claude.</p>
+  <pre id="reportOut" hidden></pre>
+</section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
